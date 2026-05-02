@@ -335,6 +335,29 @@ describe("createDirector", () => {
     }
   })
 
+  it("updateSummary failure does not mark topic failed when segment already published", async () => {
+    const stubs = makeStubs()
+    stubs.updateSummary.mockImplementation(async () => {
+      throw new Error("summary boom")
+    })
+    const director = createDirector({ ...stubs, tickIntervalMs: 100 })
+    state.queue.enqueue(makeTopic({ topic_id: "t1", title: "Topic 1" }))
+    director.start()
+    try {
+      const deadline = Date.now() + 1000
+      while (state.segments.length === 0 && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 20))
+      }
+      // Allow the in-flight tick to finish so post-segment branches run.
+      await flush()
+      expect(state.segments).toHaveLength(1)
+      expect(state.currentTopic?.status).toBe("done")
+      expect(state.lastError).toBeNull()
+    } finally {
+      await director.stop()
+    }
+  })
+
   it("stop() halts the loop", async () => {
     const stubs = makeStubs()
     const director = createDirector({ ...stubs, tickIntervalMs: 50 })

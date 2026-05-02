@@ -136,13 +136,24 @@ export function createDirector(deps: Partial<DirectorDeps> = {}): Director {
       }
       const segment = await assembleSegment(turns, { topicId: topic.topic_id })
       appendSegment(segment)
-      const nextSummary = await updateSummary(
-        state.showSummary,
-        topic,
-        turns,
-      )
-      state.showSummary = nextSummary
+      // Summary update failure must not undo a successful segment: the
+      // audio is already published and playable. Log and move on rather
+      // than marking the topic failed (which would contradict state).
+      try {
+        state.showSummary = await updateSummary(
+          state.showSummary,
+          topic,
+          turns,
+        )
+      } catch (e) {
+        // eslint-disable-next-line no-console
+        console.warn(
+          `[director] updateSummary failed for ${topic.topic_id}: ${(e as Error)?.message ?? String(e)}`,
+        )
+        // Do not set state.lastError or topic.status — the segment is out.
+      }
       topic.status = "done"
+      state.lastError = null
     } catch (err) {
       const message = (err as Error)?.message ?? String(err)
       // eslint-disable-next-line no-console
