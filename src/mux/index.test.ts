@@ -256,6 +256,75 @@ describe("getMuxClient", () => {
     ).rejects.toThrow(/abort/i)
   })
 
+  it("rejects with timeout error when PUT stalls indefinitely", async () => {
+    vi.doMock("../config.js", () => ({
+      config: makeConfig({
+        MUX_TOKEN_ID: "id",
+        MUX_TOKEN_SECRET: "secret",
+        MUX_POLL_INTERVAL_MS: 2,
+        MUX_POLL_TIMEOUT_MS: 50,
+      }),
+    }))
+
+    // Simulate a hung upload endpoint: fetch resolves only when its signal
+    // aborts (mirroring real fetch semantics so the timeout path is exercised).
+    const fetchMock = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          const signal = init?.signal
+          if (!signal) return
+          if (signal.aborted) {
+            reject(
+              signal.reason instanceof Error
+                ? signal.reason
+                : new Error("aborted"),
+            )
+            return
+          }
+          signal.addEventListener(
+            "abort",
+            () => {
+              reject(
+                signal.reason instanceof Error
+                  ? signal.reason
+                  : new Error("aborted"),
+              )
+            },
+            { once: true },
+          )
+        }),
+    )
+    vi.stubGlobal("fetch", fetchMock)
+
+    const sdk = {
+      video: {
+        uploads: {
+          async create() {
+            return { id: "u", url: "https://upload.example/u" }
+          },
+          async retrieve(id: string) {
+            return { id, asset_id: "a" }
+          },
+        },
+        assets: {
+          async retrieve(id: string) {
+            return {
+              id,
+              status: "ready",
+              playback_ids: [{ id: "pb", policy: "public" }],
+            }
+          },
+        },
+      },
+    }
+
+    const { getMuxClient } = await import("./index.js")
+    const client = getMuxClient({ sdk, forceEnabled: true })
+    await expect(
+      client.uploadAudio({ bytes: new Uint8Array([1]), mediaType: "audio/wav" }),
+    ).rejects.toThrow(/timed out/i)
+  })
+
   it("throws when uploads.create returns no upload URL", async () => {
     vi.doMock("../config.js", () => ({
       config: makeConfig({ MUX_TOKEN_ID: "id", MUX_TOKEN_SECRET: "secret" }),

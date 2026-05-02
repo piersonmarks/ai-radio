@@ -83,22 +83,54 @@ async function putBytes(
   url: string,
   bytes: Uint8Array | Buffer | ReadStream,
   mediaType: string,
-  signal?: AbortSignal,
+  callerSignal: AbortSignal | undefined,
+  timeoutMs: number,
 ): Promise<void> {
   // Note: Node's built-in fetch handles Uint8Array/Buffer/streams as body.
   // We cast through `unknown` so the types compile under lib ES2022 (which
   // doesn't include the DOM BodyInit type), while the runtime accepts these.
-  const res = await fetch(url, {
-    method: "PUT",
-    headers: { "Content-Type": mediaType },
-    body: bytes as unknown as ArrayBuffer,
-    signal,
-  })
-  if (!res.ok) {
-    const text = await res.text().catch(() => "")
-    throw new Error(
-      `Mux PUT failed: status=${res.status} ${res.statusText}${text ? ` body=${text.slice(0, 200)}` : ""}`,
-    )
+  //
+  // We compose the caller's optional AbortSignal with an internal timeout
+  // controller so a stalled signed-upload endpoint can't hang the segment
+  // pipeline forever. The timeout reuses MUX_POLL_TIMEOUT_MS — its semantics
+  // are "max time we'll wait for any single Mux operation".
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => {
+    ctrl.abort(new Error(`Mux PUT timed out after ${timeoutMs}ms`))
+  }, timeoutMs)
+  const onCallerAbort = () => {
+    ctrl.abort(callerSignal?.reason ?? new Error("aborted"))
+  }
+  if (callerSignal) {
+    if (callerSignal.aborted) onCallerAbort()
+    else callerSignal.addEventListener("abort", onCallerAbort, { once: true })
+  }
+  try {
+    const res = await fetch(url, {
+      method: "PUT",
+      headers: { "Content-Type": mediaType },
+      body: bytes as unknown as ArrayBuffer,
+      signal: ctrl.signal,
+    })
+    if (!res.ok) {
+      const text = await res.text().catch(() => "")
+      throw new Error(
+        `Mux PUT failed: status=${res.status} ${res.statusText}${text ? ` body=${text.slice(0, 200)}` : ""}`,
+      )
+    }
+  } catch (err) {
+    // Surface a clear timeout error rather than the bare AbortError.
+    if (
+      ctrl.signal.aborted &&
+      ctrl.signal.reason instanceof Error &&
+      /timed out/i.test(ctrl.signal.reason.message)
+    ) {
+      throw ctrl.signal.reason
+    }
+    throw err
+  } finally {
+    clearTimeout(timer)
+    callerSignal?.removeEventListener("abort", onCallerAbort)
   }
 }
 
@@ -179,12 +211,13 @@ export function getMuxClient(opts: GetMuxClientOptions = {}): MuxClient {
       }
       const uploadId = upload.id
 
-      // 2. PUT the bytes.
-      await putBytes(upload.url, bytes, mediaType, abortSignal)
-
-      // 3. Poll the upload until asset_id is set.
+      // 2. PUT the bytes. Bound by MUX_POLL_TIMEOUT_MS so a stalled signed
+      // upload endpoint can't deadlock the segment pipeline.
       const interval = config.MUX_POLL_INTERVAL_MS
       const timeout = config.MUX_POLL_TIMEOUT_MS
+      await putBytes(upload.url, bytes, mediaType, abortSignal, timeout)
+
+      // 3. Poll the upload until asset_id is set.
 
       const polled = await pollUntil({
         fetcher: () => sdk.video.uploads.retrieve(uploadId),

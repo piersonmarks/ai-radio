@@ -32,7 +32,13 @@ function loadHls() {
     s.src = "/vendor/hls.min.js"
     s.async = true
     s.onload = () => resolve(window.Hls)
-    s.onerror = () => reject(new Error("failed to load hls.js"))
+    s.onerror = () => {
+      // Clear the cached promise so a transient load failure (e.g. one-off
+      // 404 or network blip) is recoverable on the next segment instead of
+      // every subsequent loadHls() awaiting the same rejection forever.
+      _hlsLoadPromise = null
+      reject(new Error("failed to load hls.js"))
+    }
     document.head.append(s)
   })
   return _hlsLoadPromise
