@@ -4,6 +4,7 @@ import Fastify from "fastify"
 import fastifyStatic from "@fastify/static"
 import { config } from "./config.js"
 import { snapshotState } from "./state.js"
+import { registerEventRoutes } from "./events/manual.js"
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -21,6 +22,8 @@ async function main() {
   app.get("/health", async () => ({ ok: true }))
 
   app.get("/state", async () => snapshotState())
+
+  await registerEventRoutes(app)
 
   try {
     await app.listen({ port: config.PORT, host: "0.0.0.0" })

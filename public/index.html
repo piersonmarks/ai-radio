@@ -8,6 +8,12 @@
   </head>
   <body>
     <h1>AI Radio</h1>
+    <form id="inject">
+      <input name="content" placeholder="topic content" required />
+      <input name="author" placeholder="author (optional)" />
+      <button type="submit">Inject</button>
+    </form>
+    <pre id="status"></pre>
     <div id="app"></div>
     <script src="/app.js"></script>
   </body>
