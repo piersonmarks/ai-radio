@@ -59,6 +59,14 @@ export const config = {
   ELEVENLABS_MAYA_VOICE_ID: readString("ELEVENLABS_MAYA_VOICE_ID", ""),
   ELEVENLABS_THEO_VOICE_ID: readString("ELEVENLABS_THEO_VOICE_ID", ""),
 
+  // Speech SDK (Task 7) — gateway path uses one key for all providers; direct
+  // path uses per-provider keys (e.g. OPENAI_API_KEY) read by the SDK factories.
+  SPEECH_GATEWAY_API_KEY: readString("SPEECH_GATEWAY_API_KEY", ""),
+  TTS_MODEL_HOST_A: readString("TTS_MODEL_HOST_A", "openai/gpt-4o-mini-tts"),
+  TTS_MODEL_HOST_B: readString("TTS_MODEL_HOST_B", "openai/gpt-4o-mini-tts"),
+  TTS_VOICE_HOST_A: readString("TTS_VOICE_HOST_A", "alloy"),
+  TTS_VOICE_HOST_B: readString("TTS_VOICE_HOST_B", "onyx"),
+
   // YouTube (optional)
   YOUTUBE_API_KEY: readString("YOUTUBE_API_KEY", ""),
   YOUTUBE_LIVE_CHAT_ID: readString("YOUTUBE_LIVE_CHAT_ID", ""),
@@ -66,6 +74,7 @@ export const config = {
   // Bounds
   MAX_EVENT_CONTENT_LENGTH: readInt("MAX_EVENT_CONTENT_LENGTH", 2000),
   MAX_RETAINED_EVENTS: readInt("MAX_RETAINED_EVENTS", 1000),
+  MAX_SEGMENTS_DISK: readInt("MAX_SEGMENTS_DISK", 100),
 } as const
 
 export type Config = typeof config

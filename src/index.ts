@@ -5,6 +5,7 @@ import fastifyStatic from "@fastify/static"
 import { config } from "./config.js"
 import { snapshotState } from "./state.js"
 import { registerEventRoutes } from "./events/manual.js"
+import { registerStreamRoutes } from "./streamer.js"
 import { startClassifierLoop } from "./classifier.js"
 
 const __filename = fileURLToPath(import.meta.url)
@@ -25,6 +26,7 @@ async function main() {
   app.get("/state", async () => snapshotState())
 
   await registerEventRoutes(app)
+  await registerStreamRoutes(app)
 
   // Long-running classification orchestration. v1: no graceful shutdown.
   startClassifierLoop()
