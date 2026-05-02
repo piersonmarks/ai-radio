@@ -1,0 +1,31 @@
+src/index.ts
+  ebf855b603136890 7,26-27
+public/index.html
+  ebf855b603136890 11-16
+public/app.js
+  ebf855b603136890 1,3-28
+src/events/manual.test.ts
+  ebf855b603136890 1-212
+src/events/manual.ts
+  ebf855b603136890 1-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.3.4",
+  "base_commit_sha": "2152dba10909992a15b7625d9fa1694f5b21a4d7",
+  "prompts": {
+    "ebf855b603136890": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "00de48ed-eef9-4a3d-99e6-05c86cd97b08",
+        "model": "claude-opus-4-7"
+      },
+      "human_author": "Pierson Marks",
+      "messages": [],
+      "total_additions": 319,
+      "total_deletions": 5,
+      "accepted_lines": 315,
+      "overriden_lines": 0
+    }
+  }
+}
