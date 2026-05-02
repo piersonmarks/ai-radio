@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url"
 import type { AudioSegment, Turn } from "../types.js"
 import { config } from "../config.js"
 import { getSynthesizer, type Synthesizer } from "../tts/index.js"
+import { getMuxClient, type MuxClient } from "../mux/index.js"
 import { readWavHeader } from "./wav.js"
 
 const __filename = fileURLToPath(import.meta.url)
@@ -24,6 +25,7 @@ export type AssembleOptions = {
   topicId: string
   outDir?: string
   synthesizer?: Synthesizer
+  muxClient?: MuxClient
 }
 
 /**
@@ -137,10 +139,31 @@ export async function assembleSegment(
 
   const duration_ms = estimateDurationMs(result.audio, ext, turns)
 
+  // Try uploading to Mux when enabled. Failures fall back to local URL so
+  // the demo never depends on a third-party being healthy.
+  const localUrl = `/audio/${segmentId}`
+  let audio_url = localUrl
+  const mux = opts.muxClient ?? getMuxClient()
+  if (mux.enabled) {
+    try {
+      const muxResult = await mux.uploadAudio({
+        bytes: result.audio,
+        mediaType: result.mediaType,
+      })
+      audio_url = muxResult.playbackUrl
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.warn(
+        `[assembler] Mux upload failed for segment ${segmentId}; falling back to local: ${(err as Error)?.message ?? String(err)}`,
+      )
+      audio_url = localUrl
+    }
+  }
+
   return {
     id: segmentId,
     topic_id: opts.topicId,
-    audio_url: `/audio/${segmentId}`,
+    audio_url,
     duration_ms,
     created_at: Date.now(),
     status: "ready",

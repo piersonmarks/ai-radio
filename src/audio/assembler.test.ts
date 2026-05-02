@@ -32,6 +32,11 @@ function makeConfig(overrides: Record<string, unknown> = {}) {
     MAX_EVENT_CONTENT_LENGTH: 2000,
     MAX_RETAINED_EVENTS: 1000,
     MAX_SEGMENTS_DISK: 100,
+    MUX_TOKEN_ID: "",
+    MUX_TOKEN_SECRET: "",
+    MUX_PLAYBACK_POLICY: "public",
+    MUX_POLL_INTERVAL_MS: 50,
+    MUX_POLL_TIMEOUT_MS: 5_000,
     ...overrides,
   }
 }
@@ -184,6 +189,83 @@ describe("assembleSegment", () => {
     // assembler must fail before any disk write.
     const left = await fs.readdir(outDir).catch(() => [] as string[])
     expect(left).toEqual([])
+  })
+
+  it("returns local URL when Mux client is disabled (default)", async () => {
+    const { assembleSegment } = await import("./assembler.js")
+    const outDir = await makeTempDir()
+    const oneSecondWav = writeWav(silence(1000, 22050), 22050)
+    const synth = {
+      name: "mock" as const,
+      async synthesizeConversation() {
+        return { audio: oneSecondWav, mediaType: "audio/wav", perTurnFailed: [] }
+      },
+    }
+    const seg = await assembleSegment(sampleTurns, {
+      topicId: "tdis",
+      outDir,
+      synthesizer: synth,
+      muxClient: { enabled: false, async uploadAudio() { throw new Error("nope") } },
+    })
+    expect(seg.audio_url).toBe(`/audio/${seg.id}`)
+    expect(seg.status).toBe("ready")
+  })
+
+  it("returns Mux m3u8 URL when Mux client succeeds", async () => {
+    const { assembleSegment } = await import("./assembler.js")
+    const outDir = await makeTempDir()
+    const oneSecondWav = writeWav(silence(1000, 22050), 22050)
+    const synth = {
+      name: "mock" as const,
+      async synthesizeConversation() {
+        return { audio: oneSecondWav, mediaType: "audio/wav", perTurnFailed: [] }
+      },
+    }
+    const seg = await assembleSegment(sampleTurns, {
+      topicId: "tmux",
+      outDir,
+      synthesizer: synth,
+      muxClient: {
+        enabled: true,
+        async uploadAudio() {
+          return {
+            assetId: "asset-abc",
+            playbackId: "playback-xyz",
+            playbackUrl: "https://stream.mux.com/playback-xyz.m3u8",
+          }
+        },
+      },
+    })
+    expect(seg.audio_url).toBe("https://stream.mux.com/playback-xyz.m3u8")
+    expect(seg.status).toBe("ready")
+  })
+
+  it("falls back to local URL when Mux upload throws", async () => {
+    const { assembleSegment } = await import("./assembler.js")
+    const outDir = await makeTempDir()
+    const oneSecondWav = writeWav(silence(1000, 22050), 22050)
+    const synth = {
+      name: "mock" as const,
+      async synthesizeConversation() {
+        return { audio: oneSecondWav, mediaType: "audio/wav", perTurnFailed: [] }
+      },
+    }
+    // Silence the warn in this test path.
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const seg = await assembleSegment(sampleTurns, {
+      topicId: "tfb",
+      outDir,
+      synthesizer: synth,
+      muxClient: {
+        enabled: true,
+        async uploadAudio() {
+          throw new Error("mux down")
+        },
+      },
+    })
+    expect(seg.audio_url).toBe(`/audio/${seg.id}`)
+    expect(seg.status).toBe("ready")
+    warnSpy.mockRestore()
   })
 
   it("uses .mp3 extension when mediaType is audio/mpeg", async () => {

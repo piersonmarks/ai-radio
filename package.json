@@ -11,7 +11,9 @@
   },
   "dependencies": {
     "@fastify/static": "^7.0.4",
+    "@mux/mux-node": "^14.0.1",
     "@speech-sdk/core": "^0.8.1",
+    "dotenv": "^17.4.2",
     "fastify": "^4.28.1"
   },
   "devDependencies": {

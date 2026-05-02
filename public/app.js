@@ -17,6 +17,51 @@ let started = false // user-clicked-play (autoplay gate)
 let segmentQueue = [] // ordered AudioSegment[]
 let lastSegmentIds = new Set() // for dedupe
 let currentSegmentId = null
+let activeHls = null // active Hls.js instance for the current segment, if any
+
+// Lazy-load the vendored hls.js script via <script> tag. Returns the global
+// Hls constructor once available. We use the script-tag approach (rather than
+// dynamic import) because the vendored file is a UMD bundle that publishes
+// `window.Hls` rather than ES module exports.
+let _hlsLoadPromise = null
+function loadHls() {
+  if (typeof window !== "undefined" && window.Hls) return Promise.resolve(window.Hls)
+  if (_hlsLoadPromise) return _hlsLoadPromise
+  _hlsLoadPromise = new Promise((resolve, reject) => {
+    const s = document.createElement("script")
+    s.src = "/vendor/hls.min.js"
+    s.async = true
+    s.onload = () => resolve(window.Hls)
+    s.onerror = () => reject(new Error("failed to load hls.js"))
+    document.head.append(s)
+  })
+  return _hlsLoadPromise
+}
+
+async function setAudioSrc(url) {
+  // Tear down any prior Hls.js instance before switching sources so we don't
+  // leak buffer state or media element bindings.
+  if (activeHls) {
+    try { activeHls.destroy() } catch (e) { /* ignore */ }
+    activeHls = null
+  }
+  const isHls = typeof url === "string" && url.endsWith(".m3u8")
+  if (isHls && !audio.canPlayType("application/vnd.apple.mpegurl")) {
+    try {
+      const Hls = await loadHls()
+      if (Hls && Hls.isSupported && Hls.isSupported()) {
+        const hls = new Hls()
+        hls.loadSource(url)
+        hls.attachMedia(audio)
+        activeHls = hls
+        return
+      }
+    } catch (e) {
+      // Fall through to native <audio> as a last resort.
+    }
+  }
+  audio.src = url
+}
 
 function updatePlayBtn() {
   playBtn.textContent = audio.paused ? "▶ Play" : "⏸ Pause"
@@ -25,9 +70,10 @@ function updatePlayBtn() {
 playBtn.addEventListener("click", () => {
   if (!started) {
     started = true
-    if (audio.src) {
+    if (audio.src || activeHls) {
       audio.play().catch(() => {})
     } else {
+      // playNextSegment is async; fire-and-forget — its internals catch errors.
       playNextSegment()
     }
     return
@@ -55,11 +101,11 @@ audio.addEventListener("error", () => {
   updatePlayBtn()
 })
 
-function playNextSegment() {
+async function playNextSegment() {
   const next = segmentQueue.shift()
   if (!next) return
   currentSegmentId = next.id
-  audio.src = next.audio_url
+  await setAudioSrc(next.audio_url)
   if (started) audio.play().catch(() => {})
 }
 
@@ -137,7 +183,7 @@ function enqueueNewSegments(segments) {
     lastSegmentIds.add(s.id)
     segmentQueue.push(s)
   }
-  if (!audio.src && started) playNextSegment()
+  if (!audio.src && !activeHls && started) playNextSegment()
 }
 
 injectForm.addEventListener("submit", async (e) => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { readFileSync } from "node:fs"
+import { readFileSync, statSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { dirname, join } from "node:path"
 
@@ -33,6 +33,20 @@ describe("public/app.js smoke", () => {
   it("does not auto-play (gates on a started flag)", () => {
     // The user must click play before audio.play() is invoked.
     expect(appJs).toMatch(/started/)
+  })
+
+  it("handles HLS playback for .m3u8 URLs", () => {
+    expect(appJs).toMatch(/m3u8/)
+    expect(appJs).toMatch(/loadHls/)
+  })
+})
+
+describe("vendored hls.js", () => {
+  it("public/vendor/hls.min.js exists and is non-trivial", () => {
+    const path = join(publicDir, "vendor", "hls.min.js")
+    const stat = statSync(path)
+    expect(stat.isFile()).toBe(true)
+    expect(stat.size).toBeGreaterThan(50_000)
   })
 })
 

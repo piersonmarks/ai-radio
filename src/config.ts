@@ -3,8 +3,11 @@
  * crash boot — the app should still start in mock mode.
  */
 
+import "./env.js"
+
 type LlmProvider = "openai" | "anthropic" | "mock"
 type TtsProvider = "waveform" | "elevenlabs" | "mock"
+type MuxPlaybackPolicy = "public" | "signed"
 
 function readString(name: string, fallback = ""): string {
   const v = process.env[name]
@@ -75,6 +78,17 @@ export const config = {
   MAX_EVENT_CONTENT_LENGTH: readInt("MAX_EVENT_CONTENT_LENGTH", 2000),
   MAX_RETAINED_EVENTS: readInt("MAX_RETAINED_EVENTS", 1000),
   MAX_SEGMENTS_DISK: readInt("MAX_SEGMENTS_DISK", 100),
+
+  // Mux audio delivery (Task 11)
+  MUX_TOKEN_ID: readString("MUX_TOKEN_ID", ""),
+  MUX_TOKEN_SECRET: readString("MUX_TOKEN_SECRET", ""),
+  MUX_PLAYBACK_POLICY: readEnum<MuxPlaybackPolicy>(
+    "MUX_PLAYBACK_POLICY",
+    ["public", "signed"] as const,
+    "public",
+  ),
+  MUX_POLL_INTERVAL_MS: readInt("MUX_POLL_INTERVAL_MS", 1500),
+  MUX_POLL_TIMEOUT_MS: readInt("MUX_POLL_TIMEOUT_MS", 60_000),
 } as const
 
 export type Config = typeof config
