@@ -186,10 +186,9 @@ export async function classifyEvents(
     })
     return parseAndValidate(raw, inputIds)
   } catch (firstErr) {
-    // Retry once with a stern follow-up. We only retry on parse/validation
-    // errors; network errors are still surfaced because the throw will be
-    // caught by this same try/except and we'll re-call complete().
-    // (For v1 simplicity we don't distinguish — both get one retry.)
+    // We don't distinguish parse errors from network errors — both paths
+    // get one retry. The retry message includes the bad raw response (when
+    // available) and demands strict JSON. Second failure throws.
     const retryMessages: LLMMessage[] = [
       ...messages,
       { role: "assistant", content: typeof raw! === "string" ? raw! : "" },

@@ -27,8 +27,7 @@ async function main() {
   await registerEventRoutes(app)
 
   // Long-running classification orchestration. v1: no graceful shutdown.
-  const classifierLoop = startClassifierLoop()
-  void classifierLoop
+  startClassifierLoop()
 
   try {
     await app.listen({ port: config.PORT, host: "0.0.0.0" })
