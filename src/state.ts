@@ -2,7 +2,6 @@ import type { AudioSegment, Event, ShowSummary, Topic } from "./types.js"
 import { PriorityQueue } from "./priorityQueue.js"
 import { config } from "./config.js"
 
-const MAX_DONE_TOPICS = 20
 const MAX_SEGMENTS = 50
 
 export type AppState = {
@@ -10,7 +9,6 @@ export type AppState = {
   processedEventIds: Set<string>
   queue: PriorityQueue
   currentTopic: Topic | null
-  doneTopics: Topic[]
   showSummary: ShowSummary
   segments: AudioSegment[]
   isGenerating: boolean
@@ -26,7 +24,6 @@ export const state: AppState = {
   processedEventIds: new Set<string>(),
   queue: new PriorityQueue(),
   currentTopic: null,
-  doneTopics: [],
   showSummary: emptyShowSummary(),
   segments: [],
   isGenerating: false,
@@ -97,11 +94,8 @@ export function __resetStateForTests(): void {
   state.processedEventIds = new Set<string>()
   state.queue = new PriorityQueue()
   state.currentTopic = null
-  state.doneTopics = []
   state.showSummary = emptyShowSummary()
   state.segments = []
   state.isGenerating = false
   state.lastError = null
 }
-
-export const __internals = { MAX_DONE_TOPICS, MAX_SEGMENTS }
