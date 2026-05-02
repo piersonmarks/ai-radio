@@ -26,14 +26,20 @@ const MEDIA_TYPES: Record<string, string> = {
   ".mp3": "audio/mpeg",
 }
 
+const KNOWN_EXTENSIONS = [".wav", ".mp3", ".bin"] as const
+
+const SEGMENT_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 function mediaTypeForExt(ext: string): string {
   return MEDIA_TYPES[ext.toLowerCase()] ?? "application/octet-stream"
 }
 
 /**
  * Find the on-disk file for a segment id by scanning `audioDir`. Files are
- * named `<topicId>-<segmentId>.<ext>` so we match `-<segmentId>.` to anchor
- * the segment id at the right boundary. Returns null when not found.
+ * named `<topicId>-<segmentId>.<ext>` so we match `-<segmentId><ext>` exactly
+ * for known extensions to anchor the segment id at the right boundary and
+ * avoid spurious substring matches. Returns null when not found.
  */
 export async function findSegmentFile(
   audioDir: string,
@@ -45,18 +51,19 @@ export async function findSegmentFile(
   } catch {
     return null
   }
-  const needle = `-${segmentId}.`
   for (const entry of entries) {
-    if (entry.includes(needle)) {
-      const path = join(audioDir, entry)
-      try {
-        const stat = await fs.stat(path)
-        if (!stat.isFile()) continue
-      } catch {
-        continue
-      }
-      return { path, mediaType: mediaTypeForExt(extname(entry)) }
+    const matched = KNOWN_EXTENSIONS.some((ext) =>
+      entry.endsWith(`-${segmentId}${ext}`),
+    )
+    if (!matched) continue
+    const path = join(audioDir, entry)
+    try {
+      const stat = await fs.stat(path)
+      if (!stat.isFile()) continue
+    } catch {
+      continue
     }
+    return { path, mediaType: mediaTypeForExt(extname(entry)) }
   }
   return null
 }
@@ -71,6 +78,13 @@ export async function registerStreamRoutes(
     "/audio/:segmentId",
     async (request, reply) => {
       const { segmentId } = request.params
+      // Validate UUID shape before any filesystem work so we don't leak that
+      // the input was malformed and to keep the lookup anchored to ids we
+      // actually generate via crypto.randomUUID().
+      if (!SEGMENT_ID_PATTERN.test(segmentId)) {
+        reply.code(404)
+        return { ok: false, error: "segment not found" }
+      }
       const found = await findSegmentFile(audioDir, segmentId)
       if (!found) {
         reply.code(404)

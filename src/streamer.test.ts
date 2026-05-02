@@ -97,7 +97,7 @@ describe("GET /audio/:segmentId", () => {
 
   it("returns mp3 mediaType for .mp3 files", async () => {
     const audioDir = await makeTempDir()
-    const segmentId = "00000000-0000-4000-8000-00000000mp3a"
+    const segmentId = "00000000-0000-4000-8000-0000000000a3"
     const fakeMp3 = new Uint8Array([0x49, 0x44, 0x33, 0x04, 0x00])
     await fs.writeFile(join(audioDir, `t-${segmentId}.mp3`), fakeMp3)
     const app = Fastify()
@@ -110,6 +110,74 @@ describe("GET /audio/:segmentId", () => {
       })
       expect(res.statusCode).toBe(200)
       expect(res.headers["content-type"]).toMatch(/audio\/mpeg/)
+    } finally {
+      await app.close()
+    }
+  })
+
+  it("returns 404 for non-UUID segmentId values", async () => {
+    const audioDir = await makeTempDir()
+    const app = Fastify()
+    await registerStreamRoutes(app, { audioDir })
+    await app.ready()
+    try {
+      for (const bad of ["abc", "foo", "not-a-uuid", "12345"]) {
+        const res = await app.inject({
+          method: "GET",
+          url: `/audio/${bad}`,
+        })
+        expect(res.statusCode).toBe(404)
+        expect(res.json()).toEqual({ ok: false, error: "segment not found" })
+      }
+    } finally {
+      await app.close()
+    }
+  })
+
+  it("returns 404 for path-traversal-ish segmentId values", async () => {
+    const audioDir = await makeTempDir()
+    const app = Fastify()
+    await registerStreamRoutes(app, { audioDir })
+    await app.ready()
+    try {
+      // Encoded path-traversal attempts: Fastify decodes the param, but the
+      // decoded string still won't match the UUID pattern.
+      for (const bad of [
+        "..%2Fetc%2Fpasswd",
+        "..%2F..%2Fetc%2Fpasswd",
+        "%2E%2E%2Fetc%2Fpasswd",
+      ]) {
+        const res = await app.inject({
+          method: "GET",
+          url: `/audio/${bad}`,
+        })
+        expect(res.statusCode).toBe(404)
+        expect(res.json()).toEqual({ ok: false, error: "segment not found" })
+      }
+    } finally {
+      await app.close()
+    }
+  })
+
+  it("does not match files with the segmentId only as a substring (e.g. .bin garbage)", async () => {
+    const audioDir = await makeTempDir()
+    const segmentId = "00000000-0000-4000-8000-000000000abc"
+    // A file whose name *contains* the segmentId but does not end with
+    // -<id>.<ext> for a known extension. Old substring matching would have
+    // accepted this; tightened endsWith logic must reject it.
+    await fs.writeFile(
+      join(audioDir, `garbage-${segmentId}.bin.txt`),
+      new Uint8Array([0x00]),
+    )
+    const app = Fastify()
+    await registerStreamRoutes(app, { audioDir })
+    await app.ready()
+    try {
+      const res = await app.inject({
+        method: "GET",
+        url: `/audio/${segmentId}`,
+      })
+      expect(res.statusCode).toBe(404)
     } finally {
       await app.close()
     }

@@ -165,6 +165,27 @@ describe("assembleSegment", () => {
     expect(sizeWithFailure).toBeLessThan(sizeAll)
   })
 
+  it("propagates synthesizer errors", async () => {
+    const { assembleSegment } = await import("./assembler.js")
+    const outDir = await makeTempDir()
+    const failing = {
+      name: "mock" as const,
+      async synthesizeConversation() {
+        throw new Error("synth boom")
+      },
+    }
+    await expect(
+      assembleSegment(
+        [{ speaker: "HOST_A" as const, text: "hi" }],
+        { topicId: "t1", outDir, synthesizer: failing },
+      ),
+    ).rejects.toThrow(/synth boom/)
+    // No file should have been written when the synthesizer throws — the
+    // assembler must fail before any disk write.
+    const left = await fs.readdir(outDir).catch(() => [] as string[])
+    expect(left).toEqual([])
+  })
+
   it("uses .mp3 extension when mediaType is audio/mpeg", async () => {
     const { assembleSegment } = await import("./assembler.js")
     const outDir = await makeTempDir()
