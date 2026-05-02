@@ -4,9 +4,10 @@ import { fileURLToPath } from "node:url"
 import { dirname, join } from "node:path"
 
 // Resolve the public/ directory relative to this test file so the test works
-// regardless of the cwd vitest is invoked from.
+// regardless of the cwd vitest is invoked from. This file lives in src/, so
+// public/ is one level up.
 const __dirname = dirname(fileURLToPath(import.meta.url))
-const publicDir = __dirname
+const publicDir = join(__dirname, "..", "public")
 
 const appJs = readFileSync(join(publicDir, "app.js"), "utf8")
 const indexHtml = readFileSync(join(publicDir, "index.html"), "utf8")

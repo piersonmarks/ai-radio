@@ -18,24 +18,41 @@ let segmentQueue = [] // ordered AudioSegment[]
 let lastSegmentIds = new Set() // for dedupe
 let currentSegmentId = null
 
+function updatePlayBtn() {
+  playBtn.textContent = audio.paused ? "▶ Play" : "⏸ Pause"
+}
+
 playBtn.addEventListener("click", () => {
-  started = true
-  if (audio.src) {
+  if (!started) {
+    started = true
+    if (audio.src) {
+      audio.play().catch(() => {})
+    } else {
+      playNextSegment()
+    }
+    return
+  }
+  if (audio.paused) {
     audio.play().catch(() => {})
   } else {
-    playNextSegment()
+    audio.pause()
   }
 })
+
+audio.addEventListener("play", updatePlayBtn)
+audio.addEventListener("pause", updatePlayBtn)
 
 audio.addEventListener("ended", () => {
   currentSegmentId = null
   playNextSegment()
+  updatePlayBtn()
 })
 
 audio.addEventListener("error", () => {
   // Skip the broken segment, try next.
   currentSegmentId = null
   playNextSegment()
+  updatePlayBtn()
 })
 
 function playNextSegment() {
@@ -108,6 +125,8 @@ function renderState(state) {
 }
 
 function enqueueNewSegments(segments) {
+  // Note: lastSegmentIds grows unbounded in this set, but is bounded in
+  // practice by the server-side segment retention cap.
   for (const s of segments) {
     if (lastSegmentIds.has(s.id)) continue
     if (s.status !== "ready") {

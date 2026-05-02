@@ -4,12 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>AI Radio</title>
+    <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
     <header>
       <h1>AI Radio</h1>
-      <p id="status" class="status">Connecting…</p>
+      <p id="status" class="status" role="status" aria-live="polite">Connecting…</p>
     </header>
 
     <main>
@@ -31,11 +32,13 @@
       <section class="inject">
         <h2>Inject a topic</h2>
         <form id="inject-form">
+          <label class="sr-only" for="content">Topic content</label>
           <input id="content" name="content" placeholder="What should the hosts talk about?" required maxlength="2000" />
+          <label class="sr-only" for="author">Author name (optional)</label>
           <input id="author" name="author" placeholder="your name (optional)" />
           <button type="submit">Inject</button>
         </form>
-        <p id="inject-feedback" class="feedback"></p>
+        <p id="inject-feedback" class="feedback" aria-live="polite"></p>
       </section>
 
       <section class="dialogue">
