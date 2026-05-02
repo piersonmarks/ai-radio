@@ -7,6 +7,7 @@ import { snapshotState } from "./state.js"
 import { registerEventRoutes } from "./events/manual.js"
 import { registerStreamRoutes } from "./streamer.js"
 import { startClassifierLoop } from "./classifier.js"
+import { createDirector } from "./director.js"
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -30,6 +31,14 @@ async function main() {
 
   // Long-running classification orchestration. v1: no graceful shutdown.
   startClassifierLoop()
+
+  // Show director: drives dialogue → audio → summary loop. Must start last
+  // so the rest of the app is wired before it begins generating.
+  const director = createDirector()
+  director.start()
+  app.addHook("onClose", async () => {
+    await director.stop()
+  })
 
   try {
     await app.listen({ port: config.PORT, host: "0.0.0.0" })
